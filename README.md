@@ -98,12 +98,15 @@ separate AI share for ChatGPT.
 - **Effects** — write an effect script, preview it locally as a picture of its first frames, check and compile
   it on the lamp, upload it, tune it, copy it to other lamps, keep a local library.
 - **Images** — draw pixel art or send a PNG, save, show, label, copy, delete.
-- **Scenes** — capture what a lamp shows, edit, activate, copy between lamps.
+- **Scenes** — capture what a lamp shows, edit, activate, copy between lamps. Timed scenes (cues, loop,
+  fades) are written, copied and started together on several lamps in step.
+- **Plays** — name a set of lamps or swarms with a scene (or off) each, and start them all with one
+  command; kept on this computer.
 - **Streaming** — GIFs, PNG frames or a script, live to the lamp.
 - **Firmware** — compare lamps with the newest release and install it, one lamp at a time, with a
   checksum check.
 
-It comes with five skills: compose-effect, draw-image, scenes, fleet-ota and lamp-access.
+It comes with six skills: compose-effect, draw-image, scenes, plays, fleet-ota and lamp-access.
 
 The plugin's server talks to exactly two things:
 
@@ -122,6 +125,7 @@ the chat yourself.
   `~/.plaiiin/lamps-chatgpt/secrets.json`, readable only by you.
 - `~/.plaiiin/lamps-chatgpt/fleet.json` — the lamps this plugin knows. No secrets.
 - `~/.plaiiin/lamps-chatgpt/library/` — effects, images and scenes you saved to the local library.
+- `~/.plaiiin/lamps-chatgpt/plays.json` — your Plays (separate from the apps' Theater).
 
 ## Safety
 
