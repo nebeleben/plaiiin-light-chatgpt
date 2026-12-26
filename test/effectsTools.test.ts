@@ -106,6 +106,40 @@ describe('effect_preview', () => {
   });
 });
 
+describe('effect_preview with a lamp\'s segments', () => {
+  const SEGSRC = 'function shade(x, y, idx) { emit(seg * 40 + 10, kind * 50, sx); }';
+  const formApi = { applied: true, segments: [
+    { kind: 'ring', w: 24, h: 1, first: 0 }, { kind: 'matrix', w: 8, h: 8, first: 24 }, { kind: 'strip', w: 60, h: 1, first: 88 },
+  ] };
+  const firstFrame = async (t: Awaited<ReturnType<typeof harness>>, args: object) => {
+    const r = await t.client.callTool({ name: 'effect_preview', arguments: { source: SEGSRC, frames: 1, ...args } });
+    const img = (r.content as Array<{ type: string; data?: string }>).find((c) => c.type === 'image')!;
+    return PNG.sync.read(Buffer.from(img.data!, 'base64')).data;
+  };
+
+  it('passes an applied form\'s segments to the preview', async () => {
+    const t = await harness();
+    await t.addFake({ deviceId: 'aaaaaaaaaaaa', name: 'Seg', grid: { w: 148, h: 1 }, formApi });
+    await t.addFake({ deviceId: 'bbbbbbbbbbbb', name: 'Plain', grid: { w: 148, h: 1 } });
+    const a = await firstFrame(t, { lamp: 'Seg' });
+    const b = await firstFrame(t, { lamp: 'Plain' });
+    expect(Buffer.compare(Buffer.from(a), Buffer.from(b))).not.toBe(0);
+  });
+
+  it('an unapplied form, a 404 and a failing route all still preview', async () => {
+    const t = await harness();
+    await t.addFake({ deviceId: 'cccccccccccc', name: 'Off', grid: { w: 148, h: 1 }, formApi: { ...formApi, applied: false } });
+    const broken = await t.addFake({ deviceId: 'dddddddddddd', name: 'Broken', grid: { w: 148, h: 1 }, formApi });
+    broken.state.override = (_req, res, path) => {
+      if (path !== '/api/form') return false;
+      res.writeHead(500); res.end('boom'); return true;
+    };
+    for (const lamp of ['Off', 'Broken']) {
+      expect(await t.call('effect_preview', { source: SEGSRC, lamp, frames: 1 })).toMatchObject({ ok: true, grid: { w: 148, h: 1 } });
+    }
+  });
+});
+
 describe('effect_upload / effect_delete', () => {
   it('uploads a new effect without confirmation', async () => {
     const t = await harness();

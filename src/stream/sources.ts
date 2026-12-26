@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { GifReader } from 'omggif';
 import { checkPng, MAX_PNG_BYTES, MAX_PNG_SIDE, readPng, resizeToRgb } from '../images/convert';
-import { MAX_FRAMES, renderFrames } from '../preview/shade';
+import { MAX_FRAMES, renderFrames, type FormSegment } from '../preview/shade';
 
 export type StreamSource = { gifPath: string } | { pngPaths: string[] } | { script: string; params?: Record<string, number> };
 
@@ -33,7 +33,7 @@ export const CLEAR_FRAME = Buffer.from([0x03]);
 export interface PreparedSource {
   kind: 'gif' | 'png' | 'script';
   /** Decode / render for one grid. */
-  forGrid(w: number, h: number, fps: number): FrameSource;
+  forGrid(w: number, h: number, fps: number, segments?: FormSegment[]): FrameSource;
 }
 
 /**
@@ -56,7 +56,7 @@ export function prepareSource(src: StreamSource): PreparedSource {
     if (total > MAX_DECODE_PIXELS) throw new Error(`the PNG files are too large to stream together (${total} pixels; at most ${MAX_DECODE_PIXELS})`);
     return { kind: 'png', forGrid: (w, h) => pngFrames(src.pngPaths, w, h) };
   }
-  return { kind: 'script', forGrid: (w, h, fps) => scriptFrames(src.script, src.params, w, h, fps) };
+  return { kind: 'script', forGrid: (w, h, fps, segments) => scriptFrames(src.script, src.params, w, h, fps, segments) };
 }
 
 /**
@@ -173,13 +173,13 @@ function gifFrames(gif: OpenGif, w: number, h: number, fps: number): FrameSource
   };
 }
 
-function scriptFrames(script: string, params: Record<string, number> | undefined, w: number, h: number, fps: number): FrameSource {
+function scriptFrames(script: string, params: Record<string, number> | undefined, w: number, h: number, fps: number, segments?: FormSegment[]): FrameSource {
   const batch = Math.max(1, Math.min(MAX_FRAMES, Math.round(fps * 2)));
   const batches = new Map<number, Promise<Uint8Array[]>>();
   const get = (k: number) => {
     let p = batches.get(k);
     if (!p) {
-      p = renderFrames(script, { w, h, fps, frames: batch, start: k * batch, ...(params ? { params } : {}) });
+      p = renderFrames(script, { w, h, fps, frames: batch, start: k * batch, ...(params ? { params } : {}), ...(segments?.length ? { segments } : {}) });
       p.catch(() => undefined); // a prefetch nobody waits for must not become an unhandled rejection
       batches.set(k, p);
     }

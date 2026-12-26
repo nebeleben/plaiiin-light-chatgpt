@@ -8,6 +8,8 @@ import { CLEAR_FRAME, encodeColorFrame, prepareSource, type FrameSource, type Pr
 import { scrub } from '../util/scrub';
 import { errorText, explain, failure, guard, lampsArg, normLamps, result, type ToolContext } from './context';
 import { gridOf } from './images';
+import { lampSegments } from '../lamp/grid';
+import type { FormSegment } from '../preview/shade';
 import { lanLookup } from '../lamp/lookup';
 
 /** `/ws` (firmware docs/sharing-api.md): any share key with user access; AI keys need `stream`. */
@@ -232,10 +234,10 @@ export function registerStreamTools(server: McpServer, ctx: ToolContext): Stream
     let prepared: PreparedSource;
     try { prepared = prepareSource(src); } catch (e) { return failure(errorText(e)); }
     const byGrid = new Map<string, FrameSource>();
-    const sourceFor = (w: number, h: number) => {
-      const k = `${w}x${h}`;
+    const sourceFor = (w: number, h: number, segments?: FormSegment[]) => {
+      const k = `${w}x${h}:${JSON.stringify(segments ?? null)}`;
       let f = byGrid.get(k);
-      if (!f) { f = prepared.forGrid(w, h, args.fps); byGrid.set(k, f); }
+      if (!f) { f = prepared.forGrid(w, h, args.fps, segments); byGrid.set(k, f); }
       return f;
     };
     const conns: Conn[] = [];
@@ -248,7 +250,8 @@ export function registerStreamTools(server: McpServer, ctx: ToolContext): Stream
         if (refused) return { ...base, ok: false as const, skipped: true as const, reason: refused };
         try {
           const grid = await ctx.registry.call(l.deviceId, (c, fl) => gridOf(c, fl));
-          const frames = sourceFor(grid.w, grid.h);
+          const segments = prepared.kind === 'script' ? await ctx.registry.call(l.deviceId, (c) => lampSegments(c)) : undefined;
+          const frames = sourceFor(grid.w, grid.h, segments);
           await frames(0); // a broken script fails here, before the lamp is touched
           const replaced = await streams.release(l.deviceId);
           const ep = await ctx.registry.endpoint(l.deviceId);

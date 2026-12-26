@@ -177,3 +177,42 @@ describe('vendored shade runtime', () => {
     if (existsSync(join(__dirname, '..', '..', 'lampos', 'portal', 'shade-runtime.js'))) expect(out).toMatch(/is identical to/);
   });
 });
+
+describe('segment values', () => {
+  const segs = [
+    { kind: 'ring' as const, w: 24, h: 1, first: 0 },
+    { kind: 'matrix' as const, w: 8, h: 8, first: 24 },
+    { kind: 'strip' as const, w: 60, h: 1, first: 88 },
+  ];
+  const grid = { w: 148, h: 1, frames: 1, fps: 10, segments: segs };
+  const px = (f: Uint8Array, i: number) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]];
+
+  it('seg, kind, sx, sy follow the segment holding the pixel', async () => {
+    const [f] = await renderFrames('function shade(x, y, idx) { emit(seg * 16 + kind, sx, sy); }', grid);
+    expect(px(f!, 0)).toEqual([1, 0, 0]);
+    expect(px(f!, 53)).toEqual([18, 5, 3]);
+    expect(px(f!, 147)).toEqual([32, 59, 0]);
+  });
+
+  it('sw, sh, sidx give the segment size and the index inside it', async () => {
+    const [f] = await renderFrames('function shade(x, y, idx) { emit(sw, sh, sidx); }', grid);
+    expect(px(f!, 53)).toEqual([8, 8, 29]);
+  });
+
+  it('without segments the whole grid is one segment', async () => {
+    const [f] = await renderFrames('function shade(x, y, idx) { emit(seg * 16 + kind, sx, sy); }', { w: 16, h: 8, frames: 1, fps: 10 });
+    expect(px(f!, 37)).toEqual([2, 5, 2]);
+    const [g] = await renderFrames('function shade(x, y, idx) { emit(segs, kind, sw + sh); }', { w: 16, h: 1, frames: 1, fps: 10, segments: [] });
+    expect(px(g!, 3)).toEqual([1, 0, 17]);
+  });
+
+  it('a let inside shade() shadows the value', async () => {
+    const [f] = await renderFrames('function shade(x, y, idx) { let sx = 7; emit(sx, 0, 0); }', grid);
+    expect(px(f!, 53)).toEqual([7, 0, 0]);
+  });
+
+  it('a frame state with one of the names keeps working as state', async () => {
+    const [f] = await renderFrames('// @state seg: 9\nfunction shade(x, y, idx) { emit(seg, 0, 0); }', grid);
+    expect(px(f!, 53)).toEqual([9, 0, 0]);
+  });
+});

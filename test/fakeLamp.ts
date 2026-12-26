@@ -19,6 +19,8 @@ export interface FakeLampOpts {
   maxBrightness?: number | null; onlyWhenOn?: boolean;
   /** Firmware 2.10 timed scenes (default true); false emulates older firmware. */
   timedScenes?: boolean;
+  /** GET /api/form answer (firmware 2.11); absent: the route answers 404, as older firmware. */
+  formApi?: { applied: boolean; segments: Array<{ kind: string; count?: number; w: number; h: number; first: number }> };
 }
 
 export interface FakeScene { [k: string]: unknown }
@@ -39,6 +41,8 @@ export interface FakeLampState {
   images: Map<string, { w: number; h: number; label?: string; data: Buffer }>;
   scenes: Map<string, FakeScene>;
   timedScenes: boolean;
+  /** null: GET /api/form answers 404. */
+  formApi: FakeLampOpts['formApi'] | null;
   /** The lamp's clock as GET /api/ntp reports it. */
   ntp: { synced: boolean; now: number | null };
   /** One entry per successful scene activation, in order. */
@@ -175,6 +179,11 @@ const ROUTES: Route[] = [
     c.s.params.delete(c.m[1]!);
     if (c.s.current === c.m[1]) c.s.current = null;
     ok(c.res);
+  } },
+  { method: 'GET', re: /^\/api\/form$/, min: 'user', handle: ({ s, res }) => {
+    if (!s.formApi) return send(res, 404, 'not found');
+    send(res, 200, { supported: true, custom: s.formApi.applied, applied: s.formApi.applied, name: 'test', count: s.w * s.h, text: '', note: '',
+      segments: s.formApi.segments.map((g) => ({ count: g.w * g.h, ...g })) });
   } },
   { method: 'GET', re: /^\/api\/form-prompt$/, min: 'user', handle: ({ s, res }) => {
     const def = `A ${s.w}×${s.h} ${s.form}.`;
@@ -357,7 +366,7 @@ export function startFakeLamp(opts: FakeLampOpts): Promise<FakeLamp> {
     on: false, color: [255, 255, 255], mode: 'api', brightness: 128, current: null, scene: null, fps: 30,
     effects: new Map([['rainbow', ''], ['carousel', '']]), hardcoded: new Set(['rainbow', 'carousel']),
     params: new Map(), formPrompt: null, frame: null, frames: [], images: new Map(), scenes: new Map(),
-    timedScenes: opts.timedScenes ?? true, ntp: { synced: false, now: null }, activations: [],
+    timedScenes: opts.timedScenes ?? true, formApi: opts.formApi ?? null, ntp: { synced: false, now: null }, activations: [],
     swarm: opts.swarmId ? { member: true, id: opts.swarmId, enabled: true, channel: 1 } : { member: false, id: '', enabled: false, channel: 1 },
     whoamiPerms: true, otaReceived: null, otaNextVersion: null, wsFrames: [], wsConnections: 0, wsRefused: 0,
     requests: [], inFlight: 0, maxConcurrency: 0, delayMs: 0, echoAuthOn500: false, lastAuthorization: undefined,

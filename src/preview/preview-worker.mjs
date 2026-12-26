@@ -5,7 +5,7 @@
 // The parent SIGKILLs this process at its wall-clock deadline and only parses what it prints.
 //
 // stdin:  {"runtime": "<shade-runtime.js text>", "timeoutMs": n,
-//          "req": {"op": "inspect"|"render", "source", "w", "h", "frames", "fps", "start"?, "params", "base"?}}
+//          "req": {"op": "inspect"|"render", "source", "w", "h", "frames", "fps", "start"?, "params", "base"?, "segments"?}}
 // stdout: {"ok": {"info": {...}, "frames": ["<base64 w*h*3>", ...]}} | {"error": "<message>"}
 import vm from 'node:vm';
 
@@ -21,7 +21,7 @@ var __call = function (j) {
     var out = [];
     var start = a.start > 0 ? Math.floor(a.start) : 0;
     for (var f = start; f < start + a.frames; f++) {
-      out.push(r.render({ w: a.w, h: a.h, frame: f, time: f * 1000 / a.fps, base: a.base, params: a.params }));
+      out.push(r.render({ w: a.w, h: a.h, frame: f, time: f * 1000 / a.fps, base: a.base, params: a.params, segments: a.segments }));
     }
     return { info: info, frames: out };
   } catch (e) {

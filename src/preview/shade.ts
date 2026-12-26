@@ -5,11 +5,15 @@ import { fileURLToPath } from 'node:url';
 import RUNTIME from '../../vendor/shade-runtime.js?raw';
 
 export interface Rgb { r: number; g: number; b: number }
+/** One LED part of a lamp, as `GET /api/form` lists it. */
+export interface FormSegment { kind: 'strip' | 'ring' | 'matrix'; w: number; h: number; first: number }
 export interface RenderOpts {
   w: number; h: number; frames: number; fps: number;
   params?: Record<string, number>; base?: Rgb;
   /** First frame number (default 0): frames start..start+frames-1 are rendered (time = frame·1000/fps). */
   start?: number;
+  /** The lamp's segments (scripts read seg, segs, kind, sx, sy, sw, sh, sidx); absent: one segment over the grid. */
+  segments?: FormSegment[];
   /** Budget for running the script (default 3000 ms); the worker is killed shortly after. */
   timeoutMs?: number;
 }
@@ -40,7 +44,7 @@ const MAX_OUTPUT = 32 * 1024 * 1024;
 const WORKER = fileURLToPath(new URL('./preview-worker.mjs', import.meta.url));
 const PERMISSION = process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission';
 
-interface Job { op: 'inspect' | 'render'; source: string; w?: number; h?: number; frames?: number; fps?: number; start?: number; params?: Record<string, number>; base?: Rgb }
+interface Job { op: 'inspect' | 'render'; source: string; w?: number; h?: number; frames?: number; fps?: number; start?: number; params?: Record<string, number>; base?: Rgb; segments?: FormSegment[] }
 interface WorkerOut { info: ScriptInfo; frames?: string[] }
 
 /**
@@ -115,7 +119,7 @@ export async function previewScript(source: string, opts: RenderOpts): Promise<{
   checkGrid(opts);
   const { w, h, frames, fps } = opts;
   const r = await runWorker(
-    { op: 'render', source, w, h, frames, fps, ...(opts.start ? { start: opts.start } : {}), params: opts.params ?? {}, ...(opts.base ? { base: opts.base } : {}) },
+    { op: 'render', source, w, h, frames, fps, ...(opts.start ? { start: opts.start } : {}), params: opts.params ?? {}, ...(opts.base ? { base: opts.base } : {}), ...(opts.segments?.length ? { segments: opts.segments } : {}) },
     opts.timeoutMs ?? 3000,
   );
   const n = w * h * 3;

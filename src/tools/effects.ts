@@ -9,8 +9,8 @@ import {
 } from '../lamp/scripts';
 import { LampHttpError } from '../lamp/errors';
 import { framesToPng, previewLayout } from '../preview/png';
-import { apiGrid, checkGrid } from '../lamp/grid';
-import { MAX_FRAMES, previewScript, type Rgb } from '../preview/shade';
+import { apiGrid, checkGrid, lampSegments } from '../lamp/grid';
+import { MAX_FRAMES, previewScript, type FormSegment, type Rgb } from '../preview/shade';
 import type { FleetLamp } from '../store/fleet';
 import { Library } from '../store/library';
 import { scrub } from '../util/scrub';
@@ -200,13 +200,16 @@ export function registerEffectsTools(server: McpServer, ctx: ToolContext): void 
   }, async ({ source: src, lamp, w, h, frames, fps, params }) => guard(async () => {
     let grid = w && h ? { w, h } : undefined;
     let base: Rgb | undefined;
+    let segments: FormSegment[] | undefined;
     if (lamp) {
       const [r] = await fanout(ctx, [lamp], READ, async (c, l) => {
         const g = l.grid ? checkGrid(l.grid) : apiGrid(await c.get<{ logicalW?: number; logicalH?: number }>('/api'));
         const bc = await c.get<{ color?: number[] }>('/api/base_color').catch(() => undefined);
-        return { grid: g, base: bc?.color?.length === 3 ? { r: bc.color[0]!, g: bc.color[1]!, b: bc.color[2]! } : undefined };
+        return { grid: g, base: bc?.color?.length === 3 ? { r: bc.color[0]!, g: bc.color[1]!, b: bc.color[2]! } : undefined, segments: await lampSegments(c) };
       });
       if (!r!.ok) return failure(r!.reason);
+      // A preview at another size than the lamp's own has no meaningful segments.
+      segments = !grid || (r!.grid && grid.w === r!.grid.w && grid.h === r!.grid.h) ? r!.segments : undefined;
       grid = grid ?? r!.grid;
       base = r!.base;
       if (!grid) return failure(`${r!.lamp} reports no grid size; pass w and h`);
@@ -214,7 +217,7 @@ export function registerEffectsTools(server: McpServer, ctx: ToolContext): void 
     if (!grid) return failure('pass `lamp` or both `w` and `h`');
     let info, rendered;
     try {
-      ({ info, frames: rendered } = await previewScript(src, { w: grid.w, h: grid.h, frames, fps, params, base }));
+      ({ info, frames: rendered } = await previewScript(src, { w: grid.w, h: grid.h, frames, fps, params, base, ...(segments ? { segments } : {}) }));
     } catch (e) {
       return failure(errorText(e));
     }
